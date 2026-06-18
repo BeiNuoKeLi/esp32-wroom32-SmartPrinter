@@ -1,2 +1,17 @@
+# IDE
 .codebuddy/
 .vscode/
+
+# ESP-IDF build outputs
+build/
+sdkconfig.old
+*.pyc
+*.pyo
+__pycache__/
+dependencies.lock
+managed_components/
+
+# OS files
+Thumbs.db
+.DS_Store
+Desktop.ini

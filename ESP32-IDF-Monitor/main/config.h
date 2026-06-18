@@ -1,0 +1,52 @@
+#pragma once
+
+// OLED SSD1306 I2C
+#define OLED_SDA         21
+#define OLED_SCL         22
+#define OLED_ADDR        0x3C
+#define OLED_I2C_PORT    I2C_NUM_0
+#define OLED_I2C_FREQ    100000
+
+// DHT11
+#define DHT11_GPIO       15
+
+// DS18B20
+#define DS18B20_GPIO     4
+
+// HC-SR04
+#define TRIG_GPIO        14
+#define ECHO_GPIO        25
+
+// MQ135
+#define MQ135_ADC        ADC1_CHANNEL_6  // GPIO34
+
+// 光敏
+#define LIGHT_ADC        ADC1_CHANNEL_7  // GPIO35
+
+// 摇杆
+#define JOY_X_ADC        ADC1_CHANNEL_4  // GPIO32
+#define JOY_Y_ADC        ADC1_CHANNEL_5  // GPIO33
+#define JOY_SW_GPIO      13
+#define JOY_CENTER       2650
+#define JOY_DEADZONE     350
+
+// 蜂鸣器 + LED
+#define BUZZER_GPIO      26
+#define LED_GPIO         27
+
+// WiFi
+#define WIFI_SSID        "BeiNuoKeLi_Mi"
+#define WIFI_PASS        "BEINUOKELI"
+#define MDNS_NAME        "esp32-monitor"
+
+// 报警阈值
+#define ALARM_DIST_CM     10.0f
+#define ALARM_MQ135_RAW   2500
+#define ALARM_HUMI_PCT    65.0f
+#define ALARM_TEMP_C      40.0f
+#define ALARM_BODY_C      60.0f
+#define ALARM_LIGHT_RAW   3500
+
+// 采样周期
+#define SAMPLE_MS         500
+#define DISPLAY_MS        200

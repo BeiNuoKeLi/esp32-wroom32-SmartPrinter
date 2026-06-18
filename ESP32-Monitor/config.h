@@ -42,8 +42,9 @@
 // DS18B20 防水温度探头 (单总线，需外接 4.7kΩ 上拉电阻)
 #define PIN_DS18B20         4
 
-// DHT11 温湿度传感器 (单总线)
-#define PIN_DHT11           16
+// DHT11 温湿度传感器 (单总线, 需外接 4.7k~5kΩ 上拉电阻到 3.3V)
+// GPIO16 不可用(PSRAM复用), 已实测 GPIO5 可正常读取
+#define PIN_DHT11           5
 
 // -------------------- 报警阈值 --------------------
 // 超声波防撞：热床距离安全阈值 (cm)，低于此值触发告警
@@ -83,12 +84,10 @@
 #define FILTER_WINDOW_SIZE          5     // MQ135 / 光敏 滑动平均窗口
 #define ULTRASONIC_SAMPLES          3     // 超声波中位数采样次数
 
-// 摇杆参数
-// 你的摇杆当前读数 X≈2600 Y≈2685, 中心≠1860 — 先加大死区防误触, 后续校准
-#define JOYSTICK_DEADZONE           800   // 摇杆死区 (临时加大)
-#define JOYSTICK_CENTER             2300  // 摇杆近似中值 (根据实际读数调整)
+// 摇杆参数 (根据实际读数校准: X≈2615 Y≈2690)
+#define JOYSTICK_DEADZONE           350   // 摇杆死区
+#define JOYSTICK_CENTER             2650  // 摇杆静止中值
 #define JOYSTICK_HOLD_DELAY_MS      400   // 按住不松手视为"持续滚动"所需时间 (ms)
-#define JOYSTICK_REPEAT_RATE_MS     150   // 持续滚动时的重复间隔 (ms)
 
 // 蜂鸣器 PWM 参数
 #define BUZZER_FREQ_ALARM           2000  // 告警音调 (Hz)
