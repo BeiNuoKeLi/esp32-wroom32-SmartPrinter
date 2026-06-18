@@ -23,12 +23,14 @@
 // 光敏
 #define LIGHT_ADC        ADC1_CHANNEL_7  // GPIO35
 
-// 摇杆
+// 摇杆 (ESP32 12-bit ADC, 0-4095, 参考 Arduino rocker.ino CENTER=512/1024 → 约 2048/4096)
+// 实际中心值以串口调试输出为准, 请根据 "摇杆[#N] X=... Y=..." 日志调整
 #define JOY_X_ADC        ADC1_CHANNEL_4  // GPIO32
 #define JOY_Y_ADC        ADC1_CHANNEL_5  // GPIO33
 #define JOY_SW_GPIO      13
 #define JOY_CENTER       2650
 #define JOY_DEADZONE     350
+#define JOY_HOLD_MS      400   // 摇杆长按重复间隔
 
 // 蜂鸣器 + LED
 #define BUZZER_GPIO      26

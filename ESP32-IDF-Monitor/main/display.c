@@ -8,8 +8,10 @@
 #include "freertos/task.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_rom_sys.h"
 #include <string.h>
+#include <stdlib.h>
 
 static const char* TAG = "DISPLAY";
 
@@ -168,16 +170,13 @@ static void rect(int x, int y, int w, int h, bool on) {
 
 static void cls(void) { memset(s_fb, 0, sizeof(s_fb)); }
 
-/* ---- OLED 刷新 (页寻址模式, 逐页写入) ---- */
+/* ---- OLED 刷新 (水平寻址模式, 一次写入全部帧缓冲) ---- */
 
 static void flush(void) {
-    // 逐页写入 (页寻址模式已在初始化时设置)
-    for (int p = 0; p < 8; p++) {
-        send_cmd(0xB0 | p);          // 设置页地址
-        send_cmd(0x00);              // 列地址低半字节
-        send_cmd(0x10);              // 列地址高半字节
-        send_data(s_fb + p * SW, SW);
-    }
+    // SSD1306 水平寻址模式: 列/页自动递增, 1024 字节一次写完
+    send_cmd(0x21); send_cmd(0x00); send_cmd(127);  // 列范围 [0, 127]
+    send_cmd(0x22); send_cmd(0x00); send_cmd(7);    // 页范围 [0, 7]
+    send_data(s_fb, SW * (SH / 8));                  // 128 × 8 = 1024 字节
 }
 
 /* ---- SSD1306 初始化序列 (复制 Arduino oled_init) ---- */
@@ -199,16 +198,14 @@ static bool oled_init_seq(void) {
     send_cmd(0x8D); send_cmd(0x14);
     send_cmd(0xAF);          // Display ON
 
+    // 设置水平寻址模式 (消除逐页刷新闪烁的关键)
+    send_cmd(0x20); send_cmd(0x00);
+
     // 全白测试 (500ms)
     memset(s_fb, 0xFF, sizeof(s_fb));
-    send_cmd(0x20); send_cmd(0x02);
-    bool ok = true;
-    for (int p = 0; p < 8; p++) {
-        send_cmd(0xB0 | p); send_cmd(0x00); send_cmd(0x10);
-        if (!send_data(s_fb + p * SW, SW)) {
-            ESP_LOGW(TAG, "全白测试: 第%d页写入失败!", p); ok = false;
-        }
-    }
+    send_cmd(0x21); send_cmd(0x00); send_cmd(127);
+    send_cmd(0x22); send_cmd(0x00); send_cmd(7);
+    bool ok = send_data(s_fb, SW * (SH / 8));
     if (ok) ESP_LOGI(TAG, "全白测试完成, 屏幕应全白 500ms");
     else    ESP_LOGW(TAG, "数据写入有 ACK 失败");
     vTaskDelay(pdMS_TO_TICKS(500));
@@ -270,14 +267,91 @@ void display_init(void) {
     ESP_LOGI(TAG, "OLED SSD1306 就绪");
 }
 
-void display_update(const sensor_data_t* d) {
-    if (!s_display_ready) return;
-    char buf[32];
-    cls();
-    rect(0, 9, SW, 1, true);
-    pstr(0, 0, "== Main Dashboard ==");
+/* ---- 菜单状态 ---- */
+static menu_page_t s_page = PAGE_MAIN;
+static joy_dir_t   s_last_joy = JOY_NONE;
+static int64_t     s_last_joy_time = 0;
+static bool        s_joy_held = false;
+static bool        s_joy_done = false;
+static int         s_joy_debug_cnt = 0;
+static int64_t     s_last_debug_print = 0;
 
-    int y = 12;
+/* ---- 摇杆解码 (返回方向, 调试模式也打印到串口) ---- */
+static joy_dir_t read_joystick(const sensor_data_t* d) {
+    // 每 3 秒打印一次摇杆原始值用于调试
+    int64_t now = esp_timer_get_time() / 1000;
+    if (now - s_last_debug_print >= 3000) {
+        s_last_debug_print = now;
+        ESP_LOGI(TAG, "摇杆[#%d] X=%u Y=%u SW=%d", ++s_joy_debug_cnt,
+                 d->joy_x, d->joy_y, d->joy_sw);
+    }
+
+    // 按键按下 (SW 为低电平有效, 上拉输入)
+    if (d->joy_sw) return JOY_PRESS;
+
+    // ADC 摇杆方向 (参考 config.h 的 JOY_CENTER / JOY_DEADZONE)
+    int dx = (int)d->joy_x - JOY_CENTER;
+    int dy = (int)d->joy_y - JOY_CENTER;
+
+    if (abs(dx) > abs(dy)) {
+        if (dx < -JOY_DEADZONE) return JOY_LEFT;
+        if (dx >  JOY_DEADZONE) return JOY_RIGHT;
+    } else {
+        if (dy < -JOY_DEADZONE) return JOY_UP;
+        if (dy >  JOY_DEADZONE) return JOY_DOWN;
+    }
+    return JOY_NONE;
+}
+
+/* ---- 菜单导航 ---- */
+static void navigate(joy_dir_t dir) {
+    switch (dir) {
+        case JOY_UP: case JOY_RIGHT: {
+            int n = s_page + 1;
+            if (n >= PAGE_COUNT) n = 0;
+            s_page = (menu_page_t)n;
+            break;
+        }
+        case JOY_DOWN: case JOY_LEFT: {
+            int n = s_page - 1;
+            if (n < 0) n = PAGE_COUNT - 1;
+            s_page = (menu_page_t)n;
+            break;
+        }
+        case JOY_PRESS:
+            s_page = PAGE_MAIN;
+            break;
+        default: break;
+    }
+}
+
+/* ---- 页面标题 ---- */
+static const char* page_title(menu_page_t p) {
+    switch (p) {
+        case PAGE_MAIN:             return "== Main Dashboard ==";
+        case PAGE_DETAIL_DHT:       return "-- DHT11 Temp/Humi --";
+        case PAGE_DETAIL_DS18B20:   return "-- DS18B20 BodyTemp --";
+        case PAGE_DETAIL_ULTRASONIC:return "-- HC-SR04 Distance --";
+        case PAGE_DETAIL_MQ135:     return "-- MQ135 Air Quality --";
+        case PAGE_DETAIL_LIGHT:     return "-- Light/Door Sensor --";
+        default: return "";
+    }
+}
+
+/* ---- 各页面渲染 ---- */
+static void draw_header(menu_page_t p) {
+    char buf[16];
+    pstr(0, 0, page_title(p));
+    snprintf(buf, sizeof(buf), "%d/%d", p + 1, PAGE_COUNT);
+    pstr(106, 0, buf);
+    rect(0, 9, SW, 1, true);
+}
+
+static void render_main(const sensor_data_t* d) {
+    draw_header(PAGE_MAIN);
+    char buf[32];
+    int y = 18;  // 黄蓝分界线在 y≈16, 从 18 开始保证纯蓝色
+
     if (d->dht_ok)
         snprintf(buf, sizeof(buf), "DHT: %.1fC %.1f%%", d->dht_temp, d->dht_humi);
     else
@@ -299,6 +373,106 @@ void display_update(const sensor_data_t* d) {
     snprintf(buf, sizeof(buf), "MQ135: %u", d->mq135_raw);
     pstr(0, y, buf);
     pstr(64, y, d->light_raw > ALARM_LIGHT_RAW ? "Door:OPEN" : "Door:OK");
+    y += 9;
 
+    // 摇杆调试行 (最后一行)
+    snprintf(buf, sizeof(buf), "Joy:X%-4u Y%-4u SW%d", d->joy_x, d->joy_y, d->joy_sw);
+    pstr(0, 56, buf);
+}
+
+static void render_dht(const sensor_data_t* d) {
+    draw_header(PAGE_DETAIL_DHT);
+    char buf[24]; int y = 22;
+    if (d->dht_ok) {
+        snprintf(buf, sizeof(buf), "Temp: %.1f C", d->dht_temp); pstr(5, y, buf); y += 18;
+        snprintf(buf, sizeof(buf), "Humi: %.1f %%", d->dht_humi); pstr(5, y, buf);
+    } else {
+        pstr(5, y, "Read Error!");
+    }
+    pstr(5, 56, "Press to return");
+}
+
+static void render_ds(const sensor_data_t* d) {
+    draw_header(PAGE_DETAIL_DS18B20);
+    char buf[24];
+    if (d->ds_ok) {
+        snprintf(buf, sizeof(buf), "%.2f C", d->ds_temp); pstr(20, 28, buf);
+        pstr(20, 46, d->ds_temp > ALARM_BODY_C ? "OVERHEAT!" : "Normal");
+    } else {
+        pstr(10, 28, "Read Error!");
+    }
+    pstr(5, 56, "Press to return");
+}
+
+static void render_ultra(const sensor_data_t* d) {
+    draw_header(PAGE_DETAIL_ULTRASONIC);
+    char buf[24];
+    if (d->ultra_ok) {
+        snprintf(buf, sizeof(buf), "%.1f cm", d->dist_cm); pstr(20, 28, buf);
+        pstr(20, 46, d->dist_cm < ALARM_DIST_CM ? "DANGER!" : "Safe");
+    } else {
+        pstr(10, 28, "No echo");
+    }
+    pstr(5, 56, "Press to return");
+}
+
+static void render_mq135(const sensor_data_t* d) {
+    draw_header(PAGE_DETAIL_MQ135);
+    char buf[24];
+    snprintf(buf, sizeof(buf), "Raw ADC: %u", d->mq135_raw); pstr(5, 22, buf);
+    snprintf(buf, sizeof(buf), "Voltage: %.3fV", d->mq135_raw * 3.3f / 4095.0f); pstr(5, 40, buf);
+    pstr(5, 56, d->mq135_raw > ALARM_MQ135_RAW ? "Air: BAD!" : "Air: OK");
+}
+
+static void render_light(const sensor_data_t* d) {
+    draw_header(PAGE_DETAIL_LIGHT);
+    char buf[24];
+    snprintf(buf, sizeof(buf), "Light ADC: %u", d->light_raw); pstr(5, 24, buf);
+    pstr(5, 42, d->light_raw > ALARM_LIGHT_RAW ? "Door: OPEN" : "Door: CLOSED");
+    pstr(5, 56, "Press to return");
+}
+
+/* ---- 公共接口 ---- */
+
+void display_update(const sensor_data_t* d) {
+    if (!s_display_ready) return;
+
+    // 摇杆处理 (带长按重复)
+    int64_t now = esp_timer_get_time() / 1000;
+    joy_dir_t j = read_joystick(d);
+
+    if (j != JOY_NONE) {
+        if (j != s_last_joy) {
+            // 新方向
+            navigate(j);
+            s_last_joy = j;
+            s_last_joy_time = now;
+            s_joy_held = false;
+            s_joy_done = true;
+        } else if (!s_joy_done && (now - s_last_joy_time >= JOY_HOLD_MS)) {
+            // 长按重复
+            navigate(j);
+            s_last_joy_time = now;
+            s_joy_held = true;
+        }
+    } else {
+        s_last_joy = JOY_NONE;
+        s_joy_held = false;
+        s_joy_done = false;
+    }
+
+    // 渲染当前页面
+    cls();
+    switch (s_page) {
+        case PAGE_MAIN:             render_main(d);   break;
+        case PAGE_DETAIL_DHT:       render_dht(d);    break;
+        case PAGE_DETAIL_DS18B20:   render_ds(d);     break;
+        case PAGE_DETAIL_ULTRASONIC:render_ultra(d);  break;
+        case PAGE_DETAIL_MQ135:     render_mq135(d);  break;
+        case PAGE_DETAIL_LIGHT:     render_light(d);  break;
+        default: break;
+    }
     flush();
 }
+
+menu_page_t display_get_page(void) { return s_page; }
