@@ -4,6 +4,8 @@
  *        零硬件 I2C 依赖, 和已验证的 Arduino 端完全一致
  */
 #include "display.h"
+#include "alarm.h"
+#include "web_server.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
@@ -372,11 +374,13 @@ static void render_main(const sensor_data_t* d) {
 
     snprintf(buf, sizeof(buf), "MQ135: %u", d->mq135_raw);
     pstr(0, y, buf);
-    pstr(64, y, d->light_raw > ALARM_LIGHT_RAW ? "Door:OPEN" : "Door:OK");
+    pstr(64, y, d->light_raw < alarm_thresholds_get()->light_raw ? "Door:OPEN" : "Door:OK");
     y += 9;
 
-    // 摇杆调试行 (最后一行)
-    snprintf(buf, sizeof(buf), "Joy:X%-4u Y%-4u SW%d", d->joy_x, d->joy_y, d->joy_sw);
+    // Web IP 地址 (最后一行)
+    const char* ip = web_server_get_ip();
+    if (ip) snprintf(buf, sizeof(buf), "Web: %s", ip);
+    else    snprintf(buf, sizeof(buf), "Web: offline");
     pstr(0, 56, buf);
 }
 
@@ -397,7 +401,7 @@ static void render_ds(const sensor_data_t* d) {
     char buf[24];
     if (d->ds_ok) {
         snprintf(buf, sizeof(buf), "%.2f C", d->ds_temp); pstr(20, 28, buf);
-        pstr(20, 46, d->ds_temp > ALARM_BODY_C ? "OVERHEAT!" : "Normal");
+        pstr(20, 46, d->ds_temp > alarm_thresholds_get()->body_c ? "OVERHEAT!" : "Normal");
     } else {
         pstr(10, 28, "Read Error!");
     }
@@ -409,7 +413,7 @@ static void render_ultra(const sensor_data_t* d) {
     char buf[24];
     if (d->ultra_ok) {
         snprintf(buf, sizeof(buf), "%.1f cm", d->dist_cm); pstr(20, 28, buf);
-        pstr(20, 46, d->dist_cm < ALARM_DIST_CM ? "DANGER!" : "Safe");
+        pstr(20, 46, d->dist_cm < alarm_thresholds_get()->dist_cm ? "DANGER!" : "Safe");
     } else {
         pstr(10, 28, "No echo");
     }
@@ -421,14 +425,14 @@ static void render_mq135(const sensor_data_t* d) {
     char buf[24];
     snprintf(buf, sizeof(buf), "Raw ADC: %u", d->mq135_raw); pstr(5, 22, buf);
     snprintf(buf, sizeof(buf), "Voltage: %.3fV", d->mq135_raw * 3.3f / 4095.0f); pstr(5, 40, buf);
-    pstr(5, 56, d->mq135_raw > ALARM_MQ135_RAW ? "Air: BAD!" : "Air: OK");
+    pstr(5, 56, d->mq135_raw > alarm_thresholds_get()->mq135_raw ? "Air: BAD!" : "Air: OK");
 }
 
 static void render_light(const sensor_data_t* d) {
     draw_header(PAGE_DETAIL_LIGHT);
     char buf[24];
     snprintf(buf, sizeof(buf), "Light ADC: %u", d->light_raw); pstr(5, 24, buf);
-    pstr(5, 42, d->light_raw > ALARM_LIGHT_RAW ? "Door: OPEN" : "Door: CLOSED");
+    pstr(5, 42, d->light_raw < alarm_thresholds_get()->light_raw ? "Door: OPEN" : "Door: CLOSED");
     pstr(5, 56, "Press to return");
 }
 
@@ -476,3 +480,14 @@ void display_update(const sensor_data_t* d) {
 }
 
 menu_page_t display_get_page(void) { return s_page; }
+
+void display_show_ip(const char* ip) {
+    if (!s_display_ready || !ip) return;
+    cls();
+    pstr(0, 8, "WiFi Connected!");
+    pstr(0, 24, "Web Dashboard:");
+    pstr(0, 40, ip);
+    pstr(0, 56, "Press to return");
+    flush();
+    vTaskDelay(pdMS_TO_TICKS(3000));
+}

@@ -24,3 +24,4 @@ typedef enum {
 void display_init(void);
 void display_update(const sensor_data_t* d);
 menu_page_t display_get_page(void);
+void display_show_ip(const char* ip);   // 在 OLED 上显示 IP 地址 3 秒

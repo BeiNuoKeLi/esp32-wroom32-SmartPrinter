@@ -37,17 +37,21 @@
 #define LED_GPIO         27
 
 // WiFi
-#define WIFI_SSID        "BeiNuoKeLi_Mi"
-#define WIFI_PASS        "BEINUOKELI"
+#define WIFI_SSID        "Stephen Yu"
+#define WIFI_PASS        "123456789987654321"
 #define MDNS_NAME        "esp32-monitor"
+#define WIFI_MAX_RETRY   10
 
-// 报警阈值
-#define ALARM_DIST_CM     10.0f
-#define ALARM_MQ135_RAW   2500
-#define ALARM_HUMI_PCT    65.0f
-#define ALARM_TEMP_C      40.0f
-#define ALARM_BODY_C      60.0f
-#define ALARM_LIGHT_RAW   3500
+// Web Server
+#define WEB_SERVER_PORT  80
+
+// 报警默认阈值 (出厂值, 可通过 Web 面板运行时修改并持久化到 NVS)
+#define ALARM_DEFAULT_DIST_CM     10.0f
+#define ALARM_DEFAULT_MQ135_RAW   2500
+#define ALARM_DEFAULT_HUMI_PCT    65.0f
+#define ALARM_DEFAULT_TEMP_C      40.0f
+#define ALARM_DEFAULT_BODY_C      60.0f
+#define ALARM_DEFAULT_LIGHT_RAW   3500
 
 // 采样周期
 #define SAMPLE_MS         500
