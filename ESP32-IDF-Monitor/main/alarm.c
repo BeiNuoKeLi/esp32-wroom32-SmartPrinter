@@ -14,7 +14,6 @@ static alarm_thresholds_t g_thresholds = {
     .mq135_raw  = ALARM_DEFAULT_MQ135_RAW,
     .humi_pct   = ALARM_DEFAULT_HUMI_PCT,
     .temp_c     = ALARM_DEFAULT_TEMP_C,
-    .body_c     = ALARM_DEFAULT_BODY_C,
     .light_raw  = ALARM_DEFAULT_LIGHT_RAW,
 };
 
@@ -39,9 +38,9 @@ void alarm_thresholds_load(void) {
     err = nvs_get_blob(handle, "thresholds", &buf, &required_size);
     if (err == ESP_OK && required_size == sizeof(alarm_thresholds_t)) {
         memcpy(&g_thresholds, &buf, sizeof(alarm_thresholds_t));
-        ESP_LOGI(TAG, "阈值已从 NVS 加载: dist=%.1f mq135=%u humi=%.1f temp=%.1f body=%.1f light=%u",
+        ESP_LOGI(TAG, "阈值已从 NVS 加载: dist=%.1f mq135=%u humi=%.1f temp=%.1f light=%u",
                  g_thresholds.dist_cm, g_thresholds.mq135_raw, g_thresholds.humi_pct,
-                 g_thresholds.temp_c, g_thresholds.body_c, g_thresholds.light_raw);
+                 g_thresholds.temp_c, g_thresholds.light_raw);
     } else {
         ESP_LOGW(TAG, "NVS blob 读取失败或大小不匹配, 保持默认值");
     }
@@ -82,7 +81,6 @@ alarm_level_t alarm_check(const sensor_data_t* d) {
         if (d->dht_humi >= g_thresholds.humi_pct) return ALARM_WARN;
         if (d->dht_temp >= g_thresholds.temp_c)  return ALARM_WARN;
     }
-    if (d->ds_ok && d->ds_temp >= g_thresholds.body_c) return ALARM_WARN;
     if (d->light_raw < g_thresholds.light_raw) return ALARM_WARN;  // 光敏反向: ADC越低=越亮=门开
     return ALARM_OFF;
 }
@@ -116,12 +114,6 @@ alarm_level_t alarm_check_detail(const sensor_data_t* d, char* reason, int reaso
         if (!first) strcat(reason, ",");
         first = false;
         strcat(reason, "湿度过高");
-    }
-    if (d->ds_ok && d->ds_temp >= g_thresholds.body_c) {
-        if (level < ALARM_WARN) level = ALARM_WARN;
-        if (!first) strcat(reason, ",");
-        first = false;
-        strcat(reason, "体温偏高");
     }
     if (d->light_raw < g_thresholds.light_raw) {
         if (level < ALARM_WARN) level = ALARM_WARN;

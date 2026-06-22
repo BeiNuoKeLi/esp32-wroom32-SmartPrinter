@@ -308,13 +308,13 @@ static joy_dir_t read_joystick(const sensor_data_t* d) {
 /* ---- 菜单导航 ---- */
 static void navigate(joy_dir_t dir) {
     switch (dir) {
-        case JOY_UP: case JOY_RIGHT: {
+        case JOY_DOWN: case JOY_RIGHT: {
             int n = s_page + 1;
             if (n >= PAGE_COUNT) n = 0;
             s_page = (menu_page_t)n;
             break;
         }
-        case JOY_DOWN: case JOY_LEFT: {
+        case JOY_UP: case JOY_LEFT: {
             int n = s_page - 1;
             if (n < 0) n = PAGE_COUNT - 1;
             s_page = (menu_page_t)n;
@@ -332,7 +332,6 @@ static const char* page_title(menu_page_t p) {
     switch (p) {
         case PAGE_MAIN:             return "== Main Dashboard ==";
         case PAGE_DETAIL_DHT:       return "-- DHT11 Temp/Humi --";
-        case PAGE_DETAIL_DS18B20:   return "-- DS18B20 BodyTemp --";
         case PAGE_DETAIL_ULTRASONIC:return "-- HC-SR04 Distance --";
         case PAGE_DETAIL_MQ135:     return "-- MQ135 Air Quality --";
         case PAGE_DETAIL_LIGHT:     return "-- Light/Door Sensor --";
@@ -358,12 +357,6 @@ static void render_main(const sensor_data_t* d) {
         snprintf(buf, sizeof(buf), "DHT: %.1fC %.1f%%", d->dht_temp, d->dht_humi);
     else
         snprintf(buf, sizeof(buf), "DHT: -- err");
-    pstr(0, y, buf); y += 9;
-
-    if (d->ds_ok)
-        snprintf(buf, sizeof(buf), "Body: %.1fC", d->ds_temp);
-    else
-        snprintf(buf, sizeof(buf), "Body: --");
     pstr(0, y, buf); y += 9;
 
     if (d->ultra_ok)
@@ -392,18 +385,6 @@ static void render_dht(const sensor_data_t* d) {
         snprintf(buf, sizeof(buf), "Humi: %.1f %%", d->dht_humi); pstr(5, y, buf);
     } else {
         pstr(5, y, "Read Error!");
-    }
-    pstr(5, 56, "Press to return");
-}
-
-static void render_ds(const sensor_data_t* d) {
-    draw_header(PAGE_DETAIL_DS18B20);
-    char buf[24];
-    if (d->ds_ok) {
-        snprintf(buf, sizeof(buf), "%.2f C", d->ds_temp); pstr(20, 28, buf);
-        pstr(20, 46, d->ds_temp > alarm_thresholds_get()->body_c ? "OVERHEAT!" : "Normal");
-    } else {
-        pstr(10, 28, "Read Error!");
     }
     pstr(5, 56, "Press to return");
 }
@@ -470,7 +451,6 @@ void display_update(const sensor_data_t* d) {
     switch (s_page) {
         case PAGE_MAIN:             render_main(d);   break;
         case PAGE_DETAIL_DHT:       render_dht(d);    break;
-        case PAGE_DETAIL_DS18B20:   render_ds(d);     break;
         case PAGE_DETAIL_ULTRASONIC:render_ultra(d);  break;
         case PAGE_DETAIL_MQ135:     render_mq135(d);  break;
         case PAGE_DETAIL_LIGHT:     render_light(d);  break;

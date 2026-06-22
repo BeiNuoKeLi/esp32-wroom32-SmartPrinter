@@ -10,9 +10,6 @@
 // DHT11
 #define DHT11_GPIO       15
 
-// DS18B20
-#define DS18B20_GPIO     4
-
 // HC-SR04
 #define TRIG_GPIO        14
 #define ECHO_GPIO        25
@@ -50,7 +47,6 @@
 #define ALARM_DEFAULT_MQ135_RAW   2500
 #define ALARM_DEFAULT_HUMI_PCT    65.0f
 #define ALARM_DEFAULT_TEMP_C      40.0f
-#define ALARM_DEFAULT_BODY_C      60.0f
 #define ALARM_DEFAULT_LIGHT_RAW   3500
 
 // 采样周期

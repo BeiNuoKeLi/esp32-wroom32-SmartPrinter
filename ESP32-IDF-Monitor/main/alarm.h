@@ -9,7 +9,6 @@ typedef struct {
     uint16_t mq135_raw;   // MQ135 空气质量报警阈值 (ADC 原始值)
     float   humi_pct;     // 湿度报警阈值 (%)
     float   temp_c;       // 温度报警阈值 (°C)
-    float   body_c;       // 体温报警阈值 (°C)
     uint16_t light_raw;   // 光敏/门磁报警阈值 (ADC低于此值=亮=门开)
 } alarm_thresholds_t;
 

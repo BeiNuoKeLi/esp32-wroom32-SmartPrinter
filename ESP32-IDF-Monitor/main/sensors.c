@@ -83,11 +83,6 @@ static bool dht11_read(float* temp, float* humi) {
 }
 
 // ==================== 其余传感器 ====================
-static bool ds18b20_read(float* t) {
-    // 简化版: 用 GPIO 直接读 (用户可换成 Dallas 库)
-    *t = 25.0f; return true; // 占位
-}
-
 static float ultrasonic_read(void) {
     gpio_set_level(TRIG_GPIO, 0); esp_rom_delay_us(2);
     gpio_set_level(TRIG_GPIO, 1); esp_rom_delay_us(10);
@@ -109,11 +104,6 @@ void sensors_init(void) {
     gpio_set_level(DHT11_GPIO, 1);
     vTaskDelay(pdMS_TO_TICKS(1000));
 
-    // DS18B20
-    gpio_config_t ds_cfg = { .pin_bit_mask = BIT64(DS18B20_GPIO), .mode = GPIO_MODE_INPUT, 
-        .pull_up_en = GPIO_PULLUP_ENABLE };
-    gpio_config(&ds_cfg);
-
     // HC-SR04
     gpio_config_t trig_cfg = { .pin_bit_mask = BIT64(TRIG_GPIO), .mode = GPIO_MODE_OUTPUT };
     gpio_config_t echo_cfg = { .pin_bit_mask = BIT64(ECHO_GPIO), .mode = GPIO_MODE_INPUT };
@@ -134,9 +124,9 @@ void sensors_init(void) {
     ESP_LOGI(TAG, "传感器初始化完成");
 }
 
-static unsigned long last_dht = 0, last_ds = 0, last_ultra = 0;
-static float cache_dht_t, cache_dht_h, cache_ds, cache_dist;
-static bool cache_dht_ok, cache_ds_ok, cache_ultra_ok;
+static unsigned long last_dht = 0, last_ultra = 0;
+static float cache_dht_t, cache_dht_h, cache_dist;
+static bool cache_dht_ok, cache_ultra_ok;
 
 bool sensors_read(sensor_data_t* d) {
     memset(d, 0, sizeof(*d));
@@ -147,12 +137,6 @@ bool sensors_read(sensor_data_t* d) {
         last_dht = now;
     }
     d->dht_temp = cache_dht_t; d->dht_humi = cache_dht_h; d->dht_ok = cache_dht_ok;
-
-    if (now - last_ds >= 1000) {
-        cache_ds_ok = ds18b20_read(&cache_ds);
-        last_ds = now;
-    }
-    d->ds_temp = cache_ds; d->ds_ok = cache_ds_ok;
 
     if (now - last_ultra >= 60) {
         cache_dist = ultrasonic_read();

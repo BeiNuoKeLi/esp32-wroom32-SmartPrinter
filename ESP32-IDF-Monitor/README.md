@@ -8,7 +8,6 @@
 |------|------|------|
 | OLED SSD1306 | SDA=21, SCL=22 | I2C 位脉冲驱动 (0x3C) |
 | DHT11 | 15 | 温湿度 |
-| DS18B20 | 4 | 机身/热端温度 (占位) |
 | HC-SR04 | TRIG=14, ECHO=25 | 超声波测距 |
 | MQ135 | ADC1_CH6 (GPIO34) | 空气质量 |
 | 光敏 | ADC1_CH7 (GPIO35) | 仓门状态（ADC越低越亮=门开） |
@@ -19,6 +18,12 @@
 ## Web Dashboard
 
 设备启动后自动连接 WiFi（STA 模式），注册 mDNS 并启动 HTTP Server。
+
+仪表盘页面提供以下功能：
+- **实时传感器卡片**：DHT11 温湿度、HC-SR04 距离、MQ135 空气质量、光敏/门磁状态
+- **报警状态卡片**：独立醒目方块显示系统状态（正常/警告/严重），含报警原因和行为提示
+- **阈值在线调整**：每个阈值配备滑块 + 数字输入框，支持实时调整和保存
+- **报警高亮**：触发报警时对应传感器卡片自动高亮变色
 
 ### 访问方式
 
@@ -40,7 +45,6 @@
 ```json
 {
   "dht_temp": 23.0, "dht_humi": 64.0, "dht_ok": true,
-  "ds_temp": 23.5, "ds_ok": true,
   "dist_cm": 15.2, "ultra_ok": true,
   "mq135_raw": 166, "light_raw": 4095,
   "alarm": 0, "alarm_reason": ""
@@ -55,7 +59,7 @@
 {
   "dist_cm": 10.0, "mq135_raw": 2500,
   "humi_pct": 65.0, "temp_c": 40.0,
-  "body_c": 60.0, "light_raw": 3500
+  "light_raw": 3500
 }
 ```
 
@@ -75,10 +79,17 @@
 | CRIT | MQ135 ≥ mq135_raw | 2500 | 有毒气体 |
 | WARN | DHT湿度 ≥ humi_pct | 65% | 湿度过高 |
 | WARN | DHT温度 ≥ temp_c | 40°C | 温度过高 |
-| WARN | DS18B20 ≥ body_c | 60°C | 热端过热 |
 | WARN | 光敏ADC < light_raw | 3500 | 仓门打开 |
 
 **光敏传感器反向逻辑**: ADC 值越低表示光照越强（门开），低于阈值触发报警。
+
+**硬件报警行为**:
+
+| 级别 | LED | 蜂鸣器 |
+|------|-----|--------|
+| CRIT | 常亮 | 长鸣 |
+| WARN | 每 500ms 急促闪 100ms | 每 500ms 急促嘀 100ms |
+| OFF | 关闭 | 静音 |
 
 **报警消除**: 条件恢复后蜂鸣器/LED 自动关闭。
 
@@ -106,7 +117,7 @@ ESP32-IDF-Monitor/
 ├── main/
 │   ├── main.c          — 主循环：传感器采集 + 报警 + Web发布
 │   ├── sensors.c/h     — 传感器数据采集 (SensorData 结构体)
-│   ├── display.c/h     — OLED 显示 + 摇杆导航 (6页菜单)
+│   ├── display.c/h     — OLED 显示 + 摇杆导航 (5页菜单)
 │   ├── alarm.c/h       — 报警逻辑 + 运行时阈值 + NVS 持久化
 │   ├── web_server.c/h  — WiFi STA + mDNS + HTTP Server + 仪表盘 HTML
 │   ├── config.h        — GPIO/阈值/WiFi 配置

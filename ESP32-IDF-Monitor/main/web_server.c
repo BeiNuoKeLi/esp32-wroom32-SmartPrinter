@@ -147,17 +147,15 @@ static esp_err_t sensors_get_handler(httpd_req_t* req) {
 
     int al = g_alarm_level;
     const char* reason = g_alarm_reason;
-    char json[576];
+    char json[512];
     snprintf(json, sizeof(json),
         "{"
         "\"dht_temp\":%.1f,\"dht_humi\":%.1f,\"dht_ok\":%s,"
-        "\"ds_temp\":%.1f,\"ds_ok\":%s,"
         "\"dist_cm\":%.1f,\"ultra_ok\":%s,"
         "\"mq135_raw\":%u,\"light_raw\":%u,"
         "\"alarm\":%d,\"alarm_reason\":\"%s\""
         "}",
         d.dht_temp, d.dht_humi, d.dht_ok ? "true" : "false",
-        d.ds_temp, d.ds_ok ? "true" : "false",
         d.dist_cm, d.ultra_ok ? "true" : "false",
         d.mq135_raw, d.light_raw,
         al, reason);
@@ -170,16 +168,16 @@ static esp_err_t sensors_get_handler(httpd_req_t* req) {
 // GET /api/thresholds — 返回当前阈值 JSON
 static esp_err_t thresholds_get_handler(httpd_req_t* req) {
     const alarm_thresholds_t* t = alarm_thresholds_get();
-    char json[256];
+    char json[224];
     snprintf(json, sizeof(json),
         "{"
         "\"dist_cm\":%.1f,\"mq135_raw\":%u,"
         "\"humi_pct\":%.1f,\"temp_c\":%.1f,"
-        "\"body_c\":%.1f,\"light_raw\":%u"
+        "\"light_raw\":%u"
         "}",
         t->dist_cm, t->mq135_raw,
         t->humi_pct, t->temp_c,
-        t->body_c, t->light_raw);
+        t->light_raw);
 
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, json);
@@ -206,7 +204,6 @@ static esp_err_t thresholds_post_handler(httpd_req_t* req) {
     iv = json_get_int(buf, "mq135_raw");    if (iv != -9999)     t.mq135_raw = (uint16_t)iv;
     fv = json_get_float(buf, "humi_pct");   if (fv != -9999.0f)  t.humi_pct = fv;
     fv = json_get_float(buf, "temp_c");     if (fv != -9999.0f)  t.temp_c = fv;
-    fv = json_get_float(buf, "body_c");     if (fv != -9999.0f)  t.body_c = fv;
     iv = json_get_int(buf, "light_raw");    if (iv != -9999)     t.light_raw = (uint16_t)iv;
 
     alarm_thresholds_save(&t);
@@ -291,12 +288,13 @@ static const char DASHBOARD_HTML[] =
 ".header{text-align:center;padding:20px 0;margin-bottom:20px}"
 ".header h1{font-size:1.6rem;font-weight:700;background:linear-gradient(135deg,#4fc3f7,#81c784);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}"
 ".header .sub{font-size:0.8rem;color:#666;margin-top:4px}"
-".status-bar{display:flex;justify-content:center;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}"
-".dot{width:10px;height:10px;border-radius:50%;display:inline-block}"
-".dot.off{background:#555}"
-".dot.warn{background:#ff9800;box-shadow:0 0 8px #ff9800;animation:pulse 1s infinite}"
-".dot.crit{background:#f44336;box-shadow:0 0 12px #f44336;animation:pulse 0.5s infinite}"
-"@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}"
+".alarm-card{display:flex;align-items:center;justify-content:center;gap:16px;padding:20px 24px;border-radius:16px;margin-bottom:24px;border:2px solid;transition:all 0.5s;font-size:1.6rem;font-weight:800;letter-spacing:2px;text-align:center}"
+".alarm-card.off{background:linear-gradient(135deg,rgba(76,175,80,0.12),rgba(129,199,132,0.08));border-color:rgba(76,175,80,0.3);color:#81c784}"
+".alarm-card.warn{background:linear-gradient(135deg,rgba(255,152,0,0.15),rgba(255,183,77,0.1));border-color:rgba(255,152,0,0.5);color:#ffb74d;animation:alarm-pulse 0.5s infinite}"
+".alarm-card.crit{background:linear-gradient(135deg,rgba(244,67,54,0.18),rgba(239,154,154,0.08));border-color:rgba(244,67,54,0.6);color:#f44336;animation:alarm-pulse 0.5s infinite;text-shadow:0 0 30px rgba(244,67,54,0.4)}"
+".alarm-icon{font-size:2.2rem;line-height:1}"
+".alarm-hint{font-size:0.8rem;font-weight:400;letter-spacing:0;opacity:0.75}"
+"@keyframes alarm-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02);box-shadow:0 0 24px currentColor}}"
 ".cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:24px}"
 ".card{background:#1a1a2e;border-radius:16px;padding:20px;border:1px solid #2a2a3e;transition:all 0.3s;position:relative;overflow:hidden}"
 ".card.crit{border-color:#f44336;animation:glitch-border 0.3s infinite}"
@@ -332,9 +330,12 @@ static const char DASHBOARD_HTML[] =
 "<h1>ESP32 3D打印监测终端</h1>"
 "<p class=\"sub\">Web Dashboard · mDNS</p>"
 "</div>"
-"<div class=\"status-bar\">"
-"<span class=\"dot off\" id=\"dot-alarm\"></span>"
-"<span style=\"font-size:0.85rem\" id=\"alarm-text\">系统正常</span>"
+"<div class=\"alarm-card off\" id=\"alarm-card\">"
+"<span class=\"alarm-icon\" id=\"alarm-icon\">✅</span>"
+"<div style=\"display:flex;flex-direction:column;align-items:flex-start;gap:4px\">"
+"<span id=\"alarm-text\">系统正常</span>"
+"<span class=\"alarm-hint\" id=\"alarm-hint\">LED 关闭 · 蜂鸣器静音</span>"
+"</div>"
 "</div>"
 "<div class=\"cards\">"
 "<div class=\"card\" id=\"card-dht\">"
@@ -344,12 +345,6 @@ static const char DASHBOARD_HTML[] =
 "<div class=\"card-value\" id=\"v-dht-humi\" style=\"font-size:1.6rem\">--</div>"
 "<div class=\"card-unit\">% / 湿度</div>"
 "<span class=\"card-status offline\" id=\"s-dht\">离线</span>"
-"</div>"
-"<div class=\"card\" id=\"card-ds\">"
-"<div class=\"card-title\">DS18B20 体温</div>"
-"<div class=\"card-value\" id=\"v-ds\">--</div>"
-"<div class=\"card-unit\">°C</div>"
-"<span class=\"card-status offline\" id=\"s-ds\">离线</span>"
 "</div>"
 "<div class=\"card\" id=\"card-ultra\">"
 "<div class=\"card-title\">HC-SR04 距离</div>"
@@ -389,9 +384,6 @@ static const char DASHBOARD_HTML[] =
 "document.getElementById('v-dht-humi').textContent=d.dht_humi.toFixed(1);"
 "document.getElementById('s-dht').textContent=d.dht_ok?'在线':'离线';"
 "document.getElementById('s-dht').className='card-status '+(d.dht_ok?'ok':'offline');"
-"document.getElementById('v-ds').textContent=d.ds_temp.toFixed(1);"
-"document.getElementById('s-ds').textContent=d.ds_ok?'在线':'离线';"
-"document.getElementById('s-ds').className='card-status '+(d.ds_ok?'ok':'offline');"
 "document.getElementById('v-ultra').textContent=d.ultra_ok?d.dist_cm.toFixed(1):'--';"
 "document.getElementById('s-ultra').textContent=d.ultra_ok?'在线':'离线';"
 "document.getElementById('s-ultra').className='card-status '+(d.ultra_ok?'ok':'offline');"
@@ -402,17 +394,19 @@ static const char DASHBOARD_HTML[] =
 "}"
 "function checkAlarm(){"
 "const d=currentData,t=currentThresholds;"
-"let level,icon,msg;"
-"if(d.alarm===2){level='crit';icon='🚨';msg='严重报警'} "
-"else if(d.alarm===1){level='warn';icon='⚠️';msg='警告报警'} "
-"else{level='off';icon='';msg='系统正常'}"
+"let level,icon,msg,hint;"
+"if(d.alarm===2){level='crit';icon='🚨';msg='严重报警';hint='LED 常亮 · 蜂鸣器长鸣'} "
+"else if(d.alarm===1){level='warn';icon='⚠️';msg='警告报警';hint='LED 急促闪烁 · 蜂鸣器急促嘀嘀'} "
+"else{level='off';icon='✅';msg='系统正常';hint='LED 关闭 · 蜂鸣器静音'}"
 "/* 使用 ESP32 提供的 alarm_reason, 不再依赖 JS 重新计算 */"
-"if(d.alarm_reason&&d.alarm_reason.length>0){msg=icon+' '+d.alarm_reason}"
+"if(d.alarm_reason&&d.alarm_reason.length>0){msg=(level==='off'?msg:d.alarm_reason)}"
 "alarmLevel=level;"
-"const dot=document.getElementById('dot-alarm');"
-"dot.className='dot '+level;"
+"const card=document.getElementById('alarm-card');"
+"card.className='alarm-card '+level;"
+"document.getElementById('alarm-icon').textContent=icon;"
 "document.getElementById('alarm-text').textContent=msg;"
-"['card-dht','card-ds','card-ultra','card-mq135','card-light'].forEach(id=>document.getElementById(id).classList.remove('crit','warn'));"
+"document.getElementById('alarm-hint').textContent=hint;"
+"['card-dht','card-ultra','card-mq135','card-light'].forEach(id=>document.getElementById(id).classList.remove('crit','warn'));"
 "document.querySelectorAll('.warn-v').forEach(el=>el.classList.remove('warn-v'));"
 "/* 根据原因字符串高亮对应卡片 */"
 "if(level!=='off'){"
@@ -421,7 +415,6 @@ static const char DASHBOARD_HTML[] =
 "if(r.includes('空气'))document.getElementById('card-mq135').classList.add(level==='crit'?'crit':'warn');"
 "if(r.includes('温度')){document.getElementById('card-dht').classList.add('warn');document.getElementById('v-dht-temp').classList.add('warn-v')}"
 "if(r.includes('湿度')){document.getElementById('card-dht').classList.add('warn');document.getElementById('v-dht-humi').classList.add('warn-v')}"
-"if(r.includes('体温')){document.getElementById('card-ds').classList.add('warn');document.getElementById('v-ds').classList.add('warn-v')}"
 "if(r.includes('门'))document.getElementById('card-light').classList.add('warn');"
 "}"
 "}"
@@ -432,21 +425,21 @@ static const char DASHBOARD_HTML[] =
 "{key:'dist_cm',label:'距离报警(cm)',min:1,max:50,step:0.5,unit:'cm'},"
 "{key:'mq135_raw',label:'MQ135 阈值',min:100,max:4095,step:10,unit:'ADC'},"
 "{key:'humi_pct',label:'湿度报警(%)',min:10,max:100,step:1,unit:'%'},"
-"{key:'temp_c',label:'温度报警(°C)',min:10,max:80,step:0.5,unit:'°C'},"
-"{key:'body_c',label:'体温报警(°C)',min:30,max:100,step:0.5,unit:'°C'},"
+"{key:'temp_c',label:'温度报警(°C)',min:0,max:100,step:0.5,unit:'°C'},"
 "{key:'light_raw',label:'光敏阈值',min:100,max:4095,step:10,unit:'ADC'}"
 "];"
 "let html='';"
 "items.forEach(item=>{"
 "const v=t[item.key]||0;"
 "html+='<div class=\"slider-group\"><label>'+item.label+'</label>';"
-"html+='<input type=\"range\" id=\"sl-'+item.key+'\" min=\"'+item.min+'\" max=\"'+item.max+'\" step=\"'+item.step+'\" value=\"'+v+'\" oninput=\"document.getElementById(\\'tv-'+item.key+'\\').textContent=this.value\">';"
+"html+='<input type=\"range\" id=\"sl-'+item.key+'\" min=\"'+item.min+'\" max=\"'+item.max+'\" step=\"'+item.step+'\" value=\"'+v+'\" oninput=\"document.getElementById(\\'ni-'+item.key+'\\').value=this.value;document.getElementById(\\'tv-'+item.key+'\\').textContent=this.value\">';"
+"html+='<input type=\"number\" id=\"ni-'+item.key+'\" min=\"'+item.min+'\" max=\"'+item.max+'\" step=\"'+item.step+'\" value=\"'+v+'\" style=\"width:70px;text-align:center\" oninput=\"var s=document.getElementById(\\'sl-'+item.key+'\\');s.value=this.value;document.getElementById(\\'tv-'+item.key+'\\').textContent=this.value\">';"
 "html+='<span class=\"val\" id=\"tv-'+item.key+'\">'+v+'</span><span style=\"font-size:0.7rem;color:#555;width:30px\">'+item.unit+'</span></div>';"
 "});"
 "document.getElementById('sliders').innerHTML=html}"
 "async function saveThresholds(){"
 "const t={};"
-"['dist_cm','mq135_raw','humi_pct','temp_c','body_c','light_raw'].forEach(k=>{" 
+"['dist_cm','mq135_raw','humi_pct','temp_c','light_raw'].forEach(k=>{" 
 "const el=document.getElementById('sl-'+k);if(el)t[k]=parseFloat(el.value)"
 "});"
 "try{await fetch('/api/thresholds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(t)});"

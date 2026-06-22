@@ -54,24 +54,29 @@ void app_main(void) {
             // 发布传感器数据+报警级别+原因到 Web Server (线程安全)
             web_server_publish_sensors(&data, al, alarm_reason);
 
+            ++loop;  // 每 500ms 递增, 用于报警计时
+
             // 串口输出
             if (now - last_print >= 2000) {
                 last_print = now;
-                ESP_LOGI(TAG, "#%d DHT:%s DS:%s Dist:%s MQ135:%u Light:%u",
-                    ++loop,
+                ESP_LOGI(TAG, "#%d DHT:%s Dist:%s MQ135:%u Light:%u",
+                    loop,
                     data.dht_ok ? "OK" : "FAIL",
-                    data.ds_ok ? "OK" : "FAIL",
                     data.ultra_ok ? "OK" : "FAIL",
                     data.mq135_raw, data.light_raw);
             }
 
             // 报警执行
             if (al == ALARM_CRIT) {
-                gpio_set_level(BUZZER_GPIO, (loop & 1));
-                gpio_set_level(LED_GPIO, (loop & 1));
+                gpio_set_level(BUZZER_GPIO, 1);
+                gpio_set_level(LED_GPIO, 1);
             } else if (al == ALARM_WARN) {
+                // 急促闪烁: 100ms ON → 持续 OFF 直到下次采样
+                gpio_set_level(BUZZER_GPIO, 1);
+                gpio_set_level(LED_GPIO, 1);
+                vTaskDelay(pdMS_TO_TICKS(100));
                 gpio_set_level(BUZZER_GPIO, 0);
-                gpio_set_level(LED_GPIO, (loop & 4) == 0);
+                gpio_set_level(LED_GPIO, 0);
             } else {
                 gpio_set_level(BUZZER_GPIO, 0);
                 gpio_set_level(LED_GPIO, 0);
